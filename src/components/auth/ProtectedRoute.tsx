@@ -1,23 +1,26 @@
 import { Flex, Spinner, Text } from "@chakra-ui/react";
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { OrganizationRole } from "../../types/auth";
 import { EventDesignSystem } from "../events/designSystem";
 import { useAuth } from "./AuthProvider";
-export type Role = "admin" | "employee" | "any";
+
+export type Role = OrganizationRole | "any";
 
 interface ProtectedRouteProps {
-  isSignedIn?: boolean;
-  requiredRole?: Role;
+  requiredRoles?: OrganizationRole[];
   redirectPath?: string;
   children?: React.ReactNode;
 }
 
-
+const ONBOARDING_EXEMPT_PATHS = ["/organizations/new", "/profile"];
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
-  redirectPath = '/',
-  children
+  requiredRoles,
+  redirectPath = "/login",
+  children,
 }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, organizations, activeRole } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -41,7 +44,11 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
           color={EventDesignSystem.primaryColor}
           size="xl"
         />
-        <Text fontSize={{ base: "md", md: "lg" }} fontWeight="bold" color={EventDesignSystem.primaryLight}>
+        <Text
+          fontSize={{ base: "md", md: "lg" }}
+          fontWeight="bold"
+          color={EventDesignSystem.primaryLight}
+        >
           EMS
         </Text>
       </Flex>
@@ -50,6 +57,18 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   if (!isAuthenticated) {
     return <Navigate to={redirectPath} replace={true} />;
+  }
+
+  const isExemptFromOnboarding = ONBOARDING_EXEMPT_PATHS.some((path) =>
+    location.pathname.startsWith(path)
+  );
+
+  if (organizations.length === 0 && !isExemptFromOnboarding) {
+    return <Navigate to="/organizations/new" replace={true} />;
+  }
+
+  if (requiredRoles && (!activeRole || !requiredRoles.includes(activeRole))) {
+    return <Navigate to="/" replace={true} />;
   }
 
   return children ? <>{children}</> : <Outlet />;

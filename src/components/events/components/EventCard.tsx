@@ -42,7 +42,7 @@ const EventCard = memo(({ event, onDeleteEvent, }: EventCardProps) => {
     const [isSelected, setIsSelected] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
     const { isOpen: isOpenVoidModal, onOpen: onOpenVoidModal, onClose: onCloseVoidModal } = useDisclosure();
-    const { user } = useAuth();
+    const { hasPrivilegedOrgRole } = useAuth();
     const toast = useToast();
     const navigate = useNavigate();
 
@@ -152,7 +152,7 @@ const EventCard = memo(({ event, onDeleteEvent, }: EventCardProps) => {
                             >
                                 {event.name}
                             </Heading>
-                            <PermissionGuard allowedRoles={["admin"]}>
+                            <PermissionGuard allowedRoles={["owner", "admin"]}>
                                 <Badge
                                     colorScheme={getStatusColor(event.event_status || "draft")}
                                     variant="subtle"
@@ -282,7 +282,7 @@ const EventCard = memo(({ event, onDeleteEvent, }: EventCardProps) => {
                                 </Button>
                             </WrapItem>
 
-                            {user?.role === "admin" && (
+                            {hasPrivilegedOrgRole && (
                                 <>
                                     <WrapItem>
                                         <Button
@@ -326,7 +326,7 @@ const EventCard = memo(({ event, onDeleteEvent, }: EventCardProps) => {
                                     display={
                                         canRegister &&
                                             (
-                                                user?.role === "admin" ||
+                                                hasPrivilegedOrgRole ||
                                                 !isRegistered
                                             )
                                             ? "inline-block"

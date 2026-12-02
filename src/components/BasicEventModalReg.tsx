@@ -64,7 +64,7 @@ export default function BasicEventModalRegModal(
   } = props;
 
   // When user is signed in by himself we need the id of the user and the event id selected
-  const { user } = useAuth();
+  const { user, hasPrivilegedOrgRole } = useAuth();
   const { data: selectedEvent } = useFetchEvent(event.id);
 
 
@@ -95,7 +95,7 @@ export default function BasicEventModalRegModal(
 
   const onSubmit: SubmitHandler<CreateUpdateRegistration> = (data) => {
 
-    const payload = user?.role === "admin"
+    const payload = hasPrivilegedOrgRole
       ? { ...data, event_id: selectedEvent?.id as string }
       : {
         ...data,
@@ -146,7 +146,7 @@ export default function BasicEventModalRegModal(
           <ModalCloseButton />
           <ModalBody display={"flex"} flexDirection={"column"} gap={2}>
             <form onSubmit={handleSubmit(onSubmit)}>
-              <PermissionGuard allowedRoles={["admin"]}>
+              <PermissionGuard allowedRoles={["owner", "admin"]}>
                 <FormControl isInvalid={!!errors.user_id}>
                   <FormLabel
                     fontWeight="semibold"
@@ -155,9 +155,9 @@ export default function BasicEventModalRegModal(
                     User
                   </FormLabel>
                   <Select placeholder="Select user" {...register("user_id")}>
-                    {users?.map((user) => (
-                      <option key={user.id} value={user.id}>
-                        {user.username}
+                    {users?.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {[u.firstname, u.lastname].filter(Boolean).join(" ") || u.email}
                       </option>
                     ))}
                   </Select>

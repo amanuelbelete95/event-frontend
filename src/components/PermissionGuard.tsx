@@ -1,22 +1,24 @@
-import { ReactNode } from 'react';
-import { UserRole } from './events/events.type';
-import { useAuth } from './auth/AuthProvider';
+import { ReactNode } from "react";
+import { OrganizationRole } from "../types/auth";
+import { useAuth } from "./auth/AuthProvider";
 
 interface PermissionGuardProps {
-    children: ReactNode;
-    allowedRoles?: UserRole[];
-    fallback?: ReactNode;
+  children: ReactNode;
+  allowedRoles?: OrganizationRole[];
+  fallback?: ReactNode;
 }
 
 export const PermissionGuard = ({
-    children,
-    allowedRoles,
-    fallback = null,
+  children,
+  allowedRoles,
+  fallback = null,
 }: PermissionGuardProps) => {
-    const { user } = useAuth();
-    if (!user) return <>{fallback}</>;
+  const { user, activeRole } = useAuth();
+  if (!user) return <>{fallback}</>;
 
-    if (allowedRoles && !allowedRoles.includes(user.role)) return <>{fallback}</>;
+  if (allowedRoles && (!activeRole || !allowedRoles.includes(activeRole))) {
+    return <>{fallback}</>;
+  }
 
-    return <>{children}</>;
+  return <>{children}</>;
 };

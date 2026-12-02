@@ -21,7 +21,7 @@ export const loader: LoaderFunction = async ({ params }) => {
 const EventDetail = () => {
   const navigate = useNavigate();
   const event = useLoaderData() as EventAPIResponse;
-  const { user } = useAuth();
+  const { hasPrivilegedOrgRole } = useAuth();
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
@@ -308,7 +308,7 @@ const EventDetail = () => {
                       leftIcon={<ExternalLinkIcon />}
                       onClick={onOpen}
                       display={
-                        canRegister && (user?.role === "admin" || !isRegistered)
+                        canRegister && (hasPrivilegedOrgRole || !isRegistered)
                           ? "inline-block"
                           : "none"
                       }

@@ -38,7 +38,7 @@ const Footer = function () {
           <Stack spacing={2}>
             <Text fontSize="sm" fontWeight="semibold">Quick Links</Text>
             <Link href="/events" fontSize="sm" color={textColor}>Browse Events</Link>
-            <Link href="/register" fontSize="sm" color={textColor}>Create Account</Link>
+            <Link href="/login/new" fontSize="sm" color={textColor}>Create Account</Link>
             <Link href="/login" fontSize="sm" color={textColor}>Sign In</Link>
           </Stack>
 

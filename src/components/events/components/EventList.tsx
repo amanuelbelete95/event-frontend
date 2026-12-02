@@ -42,7 +42,7 @@ const EventList = () => {
     const [searchTerm, setSearchTerm] = useState("");
     const pageBg = useColorModeValue(EventDesignSystem.background.primary, EventDesignSystem.background.dark);
     const cardBg = useColorModeValue(EventDesignSystem.background.secondary, EventDesignSystem.background.darkSecondary);
-    const { user } = useAuth();
+    const { hasPrivilegedOrgRole } = useAuth();
     const toast = useToast();
 
     const { data: events = [], refetch, isLoading } = useQuery({
@@ -146,7 +146,7 @@ const EventList = () => {
                             </Text>
                         </Box>
 
-                        <PermissionGuard allowedRoles={["admin"]}>
+                        <PermissionGuard allowedRoles={["owner", "admin"]}>
                             <Button
                                 leftIcon={<AddIcon />}
                                 onClick={() => navigate("new")}
@@ -207,7 +207,7 @@ const EventList = () => {
                                 </StatHelpText>
                             </Stat>
                         </Card>
-                        <PermissionGuard allowedRoles={["admin"]}>
+                        <PermissionGuard allowedRoles={["owner", "admin"]}>
                             <Card bg="whiteAlpha.200" backdropFilter="blur(10px)" borderRadius="xl" p={{ base: 3, md: 4 }}>
                                 <Stat>
                                     <StatLabel color="whiteAlpha.800" fontSize={{ base: "xs", md: "sm" }}>
@@ -278,7 +278,7 @@ const EventList = () => {
                             }}
                             gap={6}
                         >
-                            {(user?.role === "admin" ? adminEvents : userEvents).map((event) => (
+                            {(hasPrivilegedOrgRole ? adminEvents : userEvents).map((event) => (
                                 <EventCard key={event.id} event={event} onDeleteEvent={deleteEventFn} />
                             ))}
                         </Grid>

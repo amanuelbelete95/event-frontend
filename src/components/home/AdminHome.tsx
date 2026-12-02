@@ -175,13 +175,13 @@ const AdminHome = () => {
               <HStack spacing={4}>
                 <Avatar
                   size="lg"
-                  name={user?.username}
+                  name={[user?.firstname, user?.lastname].filter(Boolean).join(" ") || user?.email}
                   bg={EventDesignSystem.primaryColor}
                   color="white"
                 />
                 <Box>
                   <Heading size="lg" color="gray.700">
-                    Welcome back, {user?.firstname}!
+                    Welcome back, {user?.firstname || user?.email}!
                   </Heading>
                   <Text color="gray.500">
                     Here's what's happening with your events today.

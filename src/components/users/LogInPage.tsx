@@ -1,60 +1,60 @@
-import { createStandaloneToast, Heading, Flex, useColorModeValue } from '@chakra-ui/react';
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth/AuthProvider';
-import LogInForm from './components/UserForm';
-import { logInSchema } from './schema';
-import { EventDesignSystem } from '../events/designSystem';
-const { toast } = createStandaloneToast();
-
+import { useToast } from "@chakra-ui/react";
+import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { AuthResponse } from "../../types/auth";
+import { useAuth } from "../auth/AuthProvider";
+import UserForm from "./components/UserForm";
+import { LoginFormValues, logInSchema } from "./schema";
 
 function LogInPage() {
-  const { isAuthenticated, login, error } = useAuth();
+  const { isAuthenticated, organizations, login } = useAuth();
   const navigate = useNavigate();
-  const bgPage = useColorModeValue(EventDesignSystem.background.primary, EventDesignSystem.background.dark);
+  const toast = useToast();
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate("/");
+      navigate(organizations.length === 0 ? "/organizations/new" : "/", {
+        replace: true,
+      });
     }
-    navigate("/login")
-  }, [isAuthenticated, error]);
+  }, [isAuthenticated, organizations.length, navigate]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      <LogInForm
-        formKey='login'
+    <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+      <UserForm<LoginFormValues, AuthResponse>
+        formKey="login"
         schema={logInSchema}
-        onConfirm={login}
+        initialValues={{ email: "", password: "" }}
+        onConfirm={(data) => login(data)}
         onSuccess={(data) => {
-          console.log(data)
           toast({
             title: "Login successful!",
+            description: data.message ?? "Welcome back.",
             status: "success",
             duration: 3000,
             isClosable: true,
-            position: "top-right"
-
+            position: "top-right",
           });
-          navigate("/");
-
+          const nextPath =
+            (data.organizations?.length ?? 0) === 0
+              ? "/organizations/new"
+              : "/";
+          navigate(nextPath, { replace: true });
         }}
         onError={(error) => {
-          console.log(error)
           toast({
             title: "Login failed",
-            description: `${error.message}`,
+            description: error.message,
             status: "error",
-            duration: 3000,
+            duration: 4000,
             isClosable: true,
-            position: "top-right"
+            position: "top-right",
           });
         }}
-        title='Login'
+        title="Sign In"
       />
     </div>
-
-  )
+  );
 }
 
-export default LogInPage
+export default LogInPage;

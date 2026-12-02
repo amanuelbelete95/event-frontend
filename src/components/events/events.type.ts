@@ -1,13 +1,8 @@
+import { OrganizationRole, User as AuthUser } from "../../types/auth";
 
-export type UserRole = 'admin' | 'employee' | 'user';
+export type UserRole = OrganizationRole;
 
-export interface User {
-  id?: string;
-  username: string;
-  role?: UserRole | undefined;
-  password?: string;
-  confirmPassword?: string
-}
+export type User = AuthUser;
 
 export interface Event {
   id: string;
