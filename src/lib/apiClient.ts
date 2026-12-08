@@ -141,7 +141,9 @@ async function parseErrorResponse(response: Response): Promise<ApiError> {
 
 export interface ApiRequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
+  organizationId?: string | null;
   skipAuth?: boolean;
+  skipOrgHeader?: boolean;
   skipUnauthorizedHandler?: boolean;
 }
 
@@ -152,7 +154,9 @@ export async function apiRequest<T>(
   const {
     body,
     headers: customHeaders,
+    organizationId,
     skipAuth = false,
+    skipOrgHeader = false,
     skipUnauthorizedHandler = false,
     ...rest
   } = options;
@@ -166,6 +170,13 @@ export async function apiRequest<T>(
     const token = getAuthToken();
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
+    }
+  }
+
+  if (!skipAuth && !skipOrgHeader && !headers.has("x-organization-id")) {
+    const resolvedOrgId = organizationId ?? getStoredActiveOrganizationId();
+    if (resolvedOrgId) {
+      headers.set("x-organization-id", resolvedOrgId);
     }
   }
 

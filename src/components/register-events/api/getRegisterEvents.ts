@@ -1,6 +1,4 @@
 import { BASE_URL } from "../../events/constants";
-import { EventAPIResponse } from "../../events/events.type";
-import { UserAPIResponse } from "../../users/users.type";
 
 export interface RegisterationListAPIResponse {
   id: string;

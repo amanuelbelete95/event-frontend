@@ -1,25 +1,32 @@
 import { useMemo } from "react";
-import { EventAPIResponse } from "./events.type";
+import { Event } from "./events.type";
 
-export const useRegistrationInfo = (event: EventAPIResponse) => {
-    return useMemo(() => {
-        const isEventFull = event.registration_count >= event.capacity;
-        const isEventExpired = new Date(event.event_date) < new Date();
-        const isRegistered = event.is_registered;
+export const useRegistrationInfo = (
+  event?: Event | null,
+  isRegistered = false
+) => {
+  return useMemo(() => {
+    if (!event) {
+      return {
+        isEventFull: false,
+        isEventExpired: false,
+        canRegister: false,
+        isRegistered,
+      };
+    }
 
-        const canRegister =
-            !isEventExpired && !isEventFull
+    const isEventFull = event.current_attendee_count >= event.capacity;
+    const isEventExpired = new Date(event.deadline) < new Date();
+    const canRegister = !isEventExpired && !isEventFull;
 
-        return {
-            isEventFull,
-            isEventExpired,
-            canRegister,
-            isRegistered,
-        };
-    }, [
-        event.registration_count,
-        event.capacity,
-        event.event_date,
-        event.is_registered,
-    ]);
+    return {
+      isEventFull,
+      isEventExpired,
+      canRegister,
+      isRegistered,
+    };
+  }, [
+    event,
+    isRegistered,
+  ]);
 };

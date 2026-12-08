@@ -3,9 +3,7 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 import UserProfile from "./components/auth/UserProfilet";
 import Contacts from "./components/contacts/Contacts";
 import EventList from "./components/events/components/EventList";
-import EventDetail, {
-  loader as eventDetailLoader,
-} from "./components/events/EventDetail";
+import EventDetail from "./components/events/EventDetail";
 import EventEdit from "./components/events/EventEdit";
 import EventLayout from "./components/events/EventLayout";
 import EventNew from "./components/events/EventNew";
@@ -56,16 +54,25 @@ export const router = createBrowserRouter([
         element: <EventLayout />,
         children: [
           { index: true, element: <EventList /> },
-          { path: "new", element: <EventNew /> },
+          {
+            path: "new",
+            element: (
+              <ProtectedRoute requiredRoles={["owner", "admin"]}>
+                <EventNew />
+              </ProtectedRoute>
+            ),
+          },
           {
             path: ":id/edit",
-            element: <EventEdit />,
-            loader: eventDetailLoader,
+            element: (
+              <ProtectedRoute requiredRoles={["owner", "admin"]}>
+                <EventEdit />
+              </ProtectedRoute>
+            ),
           },
           {
             path: ":id/detail",
             element: <EventDetail />,
-            loader: eventDetailLoader,
           },
         ],
       },

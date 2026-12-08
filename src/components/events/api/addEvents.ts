@@ -1,22 +1,11 @@
-
-import { BASE_URL } from "../constants";
-import { EventAPIResponse } from "../events.type";
-import { CreateUpdateEvent } from "../schema";
-
+import { getStoredActiveOrganizationId } from "../../../lib/apiClient";
+import { CreateEventInput, Event } from "../events.type";
+import { createEvent } from "./eventApi";
 
 export const addEvents = async (
-    event: CreateUpdateEvent
-): Promise<EventAPIResponse> => {
-    const response = await fetch(`${BASE_URL}/api/events`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(event),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-        throw new Error(data.message)
-    }
-    return data;
+  event: CreateEventInput,
+  organizationId?: string
+): Promise<Event> => {
+  const orgId = organizationId ?? getStoredActiveOrganizationId() ?? "";
+  return createEvent(orgId, event);
 };

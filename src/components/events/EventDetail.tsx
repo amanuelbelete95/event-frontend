@@ -1,43 +1,73 @@
-import { ArrowBackIcon, ExternalLinkIcon, ViewIcon } from "@chakra-ui/icons";
-import { Badge, Box, Button, Card, CardBody, Divider, Flex, Grid, GridItem, Heading, HStack, Icon, SimpleGrid, Stat, StatArrow, StatHelpText, StatLabel, StatNumber, Text, useColorModeValue, useDisclosure, useToast, VStack } from "@chakra-ui/react";
-import { useMutation } from "@tanstack/react-query";
+import { ArrowBackIcon, EditIcon, ExternalLinkIcon, ViewIcon } from "@chakra-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  Badge,
+  Box,
+  Button,
+  Card,
+  CardBody,
+  Center,
+  Divider,
+  Flex,
+  Grid,
+  GridItem,
+  Heading,
+  HStack,
+  Icon,
+  SimpleGrid,
+  Spinner,
+  Stat,
+  StatArrow,
+  StatHelpText,
+  StatLabel,
+  StatNumber,
+  Text,
+  useColorModeValue,
+  useDisclosure,
+  useToast,
+  VStack,
+} from "@chakra-ui/react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FiCalendar, FiClock, FiMapPin, FiUsers } from "react-icons/fi";
-import { LoaderFunction, useLoaderData, useNavigate } from "react-router-dom";
-import { formatDate, formatDateISO, formatTime } from "../../utils/dateUtility";
+import { useNavigate, useParams } from "react-router-dom";
+import { formatDate, formatTime } from "../../utils/dateUtility";
 import { useAuth } from "../auth/AuthProvider";
 import BasicEventModalRegModal from "../BasicEventModalReg";
+import { PermissionGuard } from "../PermissionGuard";
 import { registerToEvent } from "../register-events/api/registerToEvent";
-import getEvent from "./api/getEvent";
 import { EventDesignSystem } from "./designSystem";
-import { EventAPIResponse } from "./events.type";
+import { EVENT_QUERY_KEYS, useEventQuery } from "./hooks/useEventQueries";
 import { useRegistrationInfo } from "./useRegistrationInfo";
 
-export const loader: LoaderFunction = async ({ params }) => {
-  const id = params.id;
-  const event = await getEvent(id);
-  return event;
-};
-
 const EventDetail = () => {
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const event = useLoaderData() as EventAPIResponse;
-  const { hasPrivilegedOrgRole } = useAuth();
+  const queryClient = useQueryClient();
+  const { activeOrganizationId } = useAuth();
   const toast = useToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
 
+  const { data: event, isLoading, isError, error } = useEventQuery(id);
 
   const bgColor = useColorModeValue("gray.50", "gray.900");
   const cardBg = useColorModeValue("white", "gray.800");
 
-  const { canRegister, isEventFull, isEventExpired, isRegistered } = useRegistrationInfo(event);
-
+  const { canRegister, isEventFull, isEventExpired } = useRegistrationInfo(event);
 
   const { mutate: registerEventFn } = useMutation({
-    mutationFn: async (data: any) => {
-      const result = await registerToEvent(data);
-      return result;
-    },
-    onSuccess: () => {
+    mutationFn: async (data: any) => registerToEvent(data),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: EVENT_QUERY_KEYS.list(activeOrganizationId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: EVENT_QUERY_KEYS.detailPrefix(id),
+        }),
+      ]);
       toast({
         title: "Event joined",
         description: "Event joined successfully",
@@ -47,16 +77,60 @@ const EventDetail = () => {
       });
       navigate("/events");
     },
-    onError: (error: any) => {
+    onError: (err: any) => {
       toast({
-        title: "Event Join failed",
-        description: `${error.message}`,
+        title: "Event join failed",
+        description: `${err.message}`,
         status: "error",
         duration: 5000,
         isClosable: true,
       });
     },
   });
+
+  if (isLoading) {
+    return (
+      <Center minH="60vh">
+        <VStack spacing={3}>
+          <Spinner size="xl" color={EventDesignSystem.primaryColor} />
+          <Text color="gray.500">Loading event details...</Text>
+        </VStack>
+      </Center>
+    );
+  }
+
+  if (isError || !event) {
+    return (
+      <Box bg={bgColor} minH="60vh" py={8} px={4}>
+        <Box maxW="700px" mx="auto">
+          <Button
+            leftIcon={<ArrowBackIcon />}
+            variant="ghost"
+            mb={4}
+            onClick={() => navigate("/events")}
+            color={EventDesignSystem.primaryColor}
+          >
+            Back to Events
+          </Button>
+          <Alert status="error" borderRadius="xl">
+            <AlertIcon />
+            <Box>
+              <AlertTitle>Unable to load event</AlertTitle>
+              <AlertDescription fontSize="sm">
+                {error?.message || "The requested event could not be found."}
+              </AlertDescription>
+            </Box>
+          </Alert>
+        </Box>
+      </Box>
+    );
+  }
+
+  const remainingSeats = Math.max(0, event.capacity - event.current_attendee_count);
+  const fillPercentage =
+    event.capacity > 0
+      ? Math.min(Math.round((event.current_attendee_count / event.capacity) * 100), 100)
+      : 0;
 
   return (
     <Box bg={bgColor} minH="100vh" py={{ base: 4, md: 8 }} px={{ base: 4, md: 8 }}>
@@ -83,11 +157,7 @@ const EventDetail = () => {
                 <Box position="absolute" top={4} right={4}>
                   <Badge
                     colorScheme={
-                      event.event_status === "published"
-                        ? "green"
-                        : event.event_status === "draft"
-                          ? "yellow"
-                          : "red"
+                      isEventExpired ? "red" : isEventFull ? "orange" : "green"
                     }
                     px={3}
                     py={1}
@@ -95,24 +165,28 @@ const EventDetail = () => {
                     fontSize="sm"
                     textTransform="uppercase"
                   >
-                    {event.event_status}
+                    {isEventExpired
+                      ? "Deadline Passed"
+                      : isEventFull
+                        ? "Full"
+                        : "Open"}
                   </Badge>
                 </Box>
                 <VStack align="start" spacing={3}>
                   <Heading size={{ base: "xl", md: "2xl" }} color="white" fontWeight="bold">
-                    {event.name}
+                    {event.title}
                   </Heading>
                   <HStack spacing={4} flexWrap="wrap">
                     <HStack spacing={2} color="whiteAlpha.900">
                       <Icon as={FiCalendar} boxSize={5} />
                       <Text fontSize="md" fontWeight="medium">
-                        {formatDate(event.event_date)}
+                        {formatDate(event.deadline)}
                       </Text>
                     </HStack>
                     <HStack spacing={2} color="whiteAlpha.900">
                       <Icon as={FiClock} boxSize={5} />
                       <Text fontSize="md" fontWeight="medium">
-                        {formatTime(event.event_date)}
+                        {formatTime(event.deadline)}
                       </Text>
                     </HStack>
                   </HStack>
@@ -151,7 +225,7 @@ const EventDetail = () => {
                             Location
                           </Text>
                           <Text fontSize="md" fontWeight="semibold" color="gray.700" noOfLines={2}>
-                            {event.location}
+                            {event.location || "TBD"}
                           </Text>
                         </Box>
                       </Flex>
@@ -167,10 +241,10 @@ const EventDetail = () => {
                         </Box>
                         <Box>
                           <Text fontSize="sm" color="gray.500" fontWeight="medium">
-                            Date
+                            Deadline Date
                           </Text>
                           <Text fontSize="md" fontWeight="semibold" color="gray.700">
-                            {formatDate(event.event_date)}
+                            {formatDate(event.deadline)}
                           </Text>
                         </Box>
                       </Flex>
@@ -186,10 +260,10 @@ const EventDetail = () => {
                         </Box>
                         <Box>
                           <Text fontSize="sm" color="gray.500" fontWeight="medium">
-                            Time
+                            Deadline Time
                           </Text>
                           <Text fontSize="md" fontWeight="semibold" color="gray.700">
-                            {formatTime(event.event_date)}
+                            {formatTime(event.deadline)}
                           </Text>
                         </Box>
                       </Flex>
@@ -232,7 +306,7 @@ const EventDetail = () => {
                         Registered
                       </StatLabel>
                       <StatNumber color={EventDesignSystem.primaryColor} fontSize="2xl">
-                        {event.registration_count}
+                        {event.current_attendee_count}
                       </StatNumber>
                       <StatHelpText mb={0}>
                         <StatArrow type="increase" />
@@ -244,7 +318,7 @@ const EventDetail = () => {
                         Available
                       </StatLabel>
                       <StatNumber color="green.500" fontSize="2xl">
-                        {event.capacity - event.registration_count}
+                        {remainingSeats}
                       </StatNumber>
                       <StatHelpText mb={0}>spots left</StatHelpText>
                     </Stat>
@@ -259,26 +333,20 @@ const EventDetail = () => {
                     >
                       <Box
                         h="full"
-                        w={`${Math.min((event.registration_count / event.capacity) * 100, 100)}%`}
+                        w={`${fillPercentage}%`}
                         bg={isEventFull ? "red.400" : EventDesignSystem.primaryColor}
                         borderRadius="full"
                         transition="width 0.3s ease"
                       />
                     </Box>
                     <Text fontSize="xs" color="gray.500" mt={2} textAlign="center">
-                      {Math.round((event.registration_count / event.capacity) * 100)}% filled
+                      {fillPercentage}% filled
                     </Text>
                   </Box>
 
-                  {isRegistered && (
-                    <Badge colorScheme="green" variant="subtle" p={2} borderRadius="md" textAlign="center">
-                      You are registered for this event
-                    </Badge>
-                  )}
-
                   {isEventExpired && (
                     <Badge colorScheme="red" variant="subtle" p={2} borderRadius="md" textAlign="center">
-                      This event has ended
+                      Registration deadline has passed
                     </Badge>
                   )}
                 </VStack>
@@ -299,6 +367,17 @@ const EventDetail = () => {
                   >
                     View All Events
                   </Button>
+                  <PermissionGuard allowedRoles={["owner", "admin"]}>
+                    <Button
+                      w="full"
+                      variant="outline"
+                      colorScheme="teal"
+                      leftIcon={<EditIcon />}
+                      onClick={() => navigate(`/events/${event.id}/edit`)}
+                    >
+                      Edit Event
+                    </Button>
+                  </PermissionGuard>
                   {canRegister && (
                     <Button
                       w="full"
@@ -307,11 +386,6 @@ const EventDetail = () => {
                       _hover={{ opacity: 0.9 }}
                       leftIcon={<ExternalLinkIcon />}
                       onClick={onOpen}
-                      display={
-                        canRegister && (hasPrivilegedOrgRole || !isRegistered)
-                          ? "inline-block"
-                          : "none"
-                      }
                     >
                       Register
                     </Button>

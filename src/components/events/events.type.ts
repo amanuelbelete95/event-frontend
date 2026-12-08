@@ -1,28 +1,28 @@
-import { OrganizationRole, User as AuthUser } from "../../types/auth";
+import { OrganizationRole, User as AuthUser, UUID } from "../../types/auth";
 
 export type UserRole = OrganizationRole;
 
 export type User = AuthUser;
 
 export interface Event {
-  id: string;
+  id: UUID;
+  organization_id: UUID;
   title: string;
-  description: string;
   location: string;
+  description?: string | null;
+  deadline: string;
   capacity: number;
-  createdBy: string;
-  createdAt: string;
-  updatedAt: string;
+  current_attendee_count: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
-export interface EventAPIResponse {
-  id: string;
-  name: string;
+export interface CreateEventInput {
+  title: string;
   location: string;
-  event_date: string;
-  event_status: string;
-  description?: string;
+  description?: string | null;
+  deadline: string;
   capacity: number;
-  is_registered: boolean;
-  registration_count: number;
 }
+
+export type UpdateEventInput = Partial<CreateEventInput>;
