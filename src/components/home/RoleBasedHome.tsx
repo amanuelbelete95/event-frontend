@@ -3,9 +3,9 @@ import AdminHome from "./AdminHome";
 import UserHome from "./UserHome";
 
 const RoleBasedHome = () => {
-  const { user } = useAuth();
+  const { hasPrivilegedOrgRole } = useAuth();
 
-  if (user?.role === "admin") {
+  if (hasPrivilegedOrgRole) {
     return <AdminHome />;
   }
 

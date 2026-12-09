@@ -1,17 +1,20 @@
-import { BASE_URL } from "../../events/constants";
-import { CreateUpdateUser } from "../../users/schema";
+import { apiRequest } from "../../../lib/apiClient";
+import { AuthResponse, LoginInput } from "../../../types/auth";
 
-export const logInUser = async (user: Partial<CreateUpdateUser>) => {
-  const {username, password } = user
-    const response = await fetch(`${BASE_URL}/api/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    const data =  await response.json();
-    if (!response.ok) {
-      throw new Error(data.message);
-    }
-    return data;
-  
+export const logInUser = async (credentials: LoginInput): Promise<AuthResponse> => {
+  const response = await apiRequest<AuthResponse>("/api/auth/login", {
+    method: "POST",
+    body: {
+      email: credentials.email.trim().toLowerCase(),
+      password: credentials.password,
+    },
+    skipAuth: true,
+    skipUnauthorizedHandler: true,
+  });
+
+  return {
+    ...response,
+    organizations: response.organizations ?? [],
+    activeOrganizationId: response.activeOrganizationId ?? null,
+  };
 };

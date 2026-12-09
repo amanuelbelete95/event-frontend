@@ -1,9 +1,9 @@
-import { CalendarIcon, ChevronDownIcon, CloseIcon, HamburgerIcon } from "@chakra-ui/icons";
+import { CalendarIcon, ChevronDownIcon, HamburgerIcon } from "@chakra-ui/icons";
 import {
   Avatar,
+  Badge,
   Box,
   Button,
-  Collapse,
   Drawer,
   DrawerBody,
   DrawerCloseButton,
@@ -11,6 +11,7 @@ import {
   DrawerHeader,
   DrawerOverlay,
   Flex,
+  HStack,
   IconButton,
   Link as ChakraLink,
   Menu,
@@ -22,10 +23,9 @@ import {
   useColorModeValue,
   useDisclosure,
   VStack,
-  HStack,
 } from "@chakra-ui/react";
-import { FiLogOut, FiSettings } from "react-icons/fi";
-import { Link, useLocation } from "react-router-dom";
+import { FiBriefcase, FiLogOut, FiPlus, FiSettings } from "react-icons/fi";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { EventDesignSystem } from "../events/designSystem";
 
@@ -43,14 +43,31 @@ const NAV_ITEMS_USER = [
 
 function Header() {
   const location = useLocation();
-  const { user, logout } = useAuth();
-  const { isOpen: isDrawerOpen, onOpen: onDrawerOpen, onClose: onDrawerClose } = useDisclosure();
+  const navigate = useNavigate();
+  const {
+    user,
+    organizations,
+    activeOrganization,
+    activeRole,
+    hasPrivilegedOrgRole,
+    setActiveOrganizationId,
+    logout,
+  } = useAuth();
+  const {
+    isOpen: isDrawerOpen,
+    onOpen: onDrawerOpen,
+    onClose: onDrawerClose,
+  } = useDisclosure();
 
   const bg = useColorModeValue("teal.600", "gray.900");
   const navHover = useColorModeValue("white", "teal.200");
   const cardBg = useColorModeValue("white", "gray.800");
 
-  const navItems = user?.role === "admin" ? NAV_ITEMS_ADMIN : NAV_ITEMS_USER;
+  const navItems = hasPrivilegedOrgRole ? NAV_ITEMS_ADMIN : NAV_ITEMS_USER;
+  const displayName =
+    [user?.firstname, user?.lastname].filter(Boolean).join(" ") ||
+    user?.email ||
+    "Account";
 
   const NavLinks = ({ onClick }: { onClick?: () => void }) => (
     <>
@@ -70,7 +87,7 @@ function Header() {
             color={isActive ? "white" : "whiteAlpha.800"}
             _hover={{
               textDecoration: "none",
-              color: navHover
+              color: navHover,
             }}
             _after={{
               content: '""',
@@ -80,7 +97,7 @@ function Header() {
               bottom: "0",
               left: 0,
               bg: "white",
-              transition: "0.3s"
+              transition: "0.3s",
             }}
           >
             {label}
@@ -111,20 +128,74 @@ function Header() {
             EMS
           </Text>
           <Text display={{ base: "none", sm: "block" }} fontSize="xs" opacity={0.85}>
-            {user?.role === "admin" ? "Admin Dashboard" : "Discover Events"}
+            {hasPrivilegedOrgRole ? "Organization Admin" : "Discover Events"}
           </Text>
         </Box>
       </HStack>
 
       {/* Desktop Navigation */}
-      <Flex
-        display={{ base: "none", lg: "flex" }}
-        align="center"
-        gap={8}
-      >
+      <Flex display={{ base: "none", lg: "flex" }} align="center" gap={6}>
         <HStack spacing={8}>
           <NavLinks />
         </HStack>
+
+        {/* Organization Switcher */}
+        {organizations.length > 0 ? (
+          <Menu>
+            <MenuButton
+              as={Button}
+              size="sm"
+              variant="outline"
+              borderColor="whiteAlpha.400"
+              color="white"
+              _hover={{ bg: "whiteAlpha.200" }}
+              _active={{ bg: "whiteAlpha.300" }}
+              leftIcon={<FiBriefcase />}
+              rightIcon={<ChevronDownIcon />}
+            >
+              {activeOrganization?.organization_name ?? "Select Organization"}
+            </MenuButton>
+            <MenuList bg={cardBg} borderColor="gray.200" color="gray.800">
+              {organizations.map((org) => (
+                <MenuItem
+                  key={org.organization_id}
+                  onClick={() => setActiveOrganizationId(org.organization_id)}
+                  fontWeight={
+                    org.organization_id === activeOrganization?.organization_id
+                      ? "bold"
+                      : "normal"
+                  }
+                >
+                  <Flex justify="space-between" align="center" w="full" gap={3}>
+                    <Text fontSize="sm">{org.organization_name}</Text>
+                    <Badge colorScheme="teal" textTransform="capitalize">
+                      {org.role}
+                    </Badge>
+                  </Flex>
+                </MenuItem>
+              ))}
+              <MenuDivider />
+              <MenuItem
+                icon={<FiPlus />}
+                onClick={() => navigate("/organizations/new")}
+              >
+                Create Organization
+              </MenuItem>
+            </MenuList>
+          </Menu>
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            borderColor="whiteAlpha.500"
+            color="white"
+            leftIcon={<FiPlus />}
+            _hover={{ bg: "whiteAlpha.200" }}
+            onClick={() => navigate("/organizations/new")}
+          >
+            Create Organization
+          </Button>
+        )}
 
         <Menu>
           <MenuButton
@@ -138,42 +209,44 @@ function Header() {
             <HStack spacing={2}>
               <Avatar
                 size="sm"
-                name={user?.firstname}
+                name={displayName}
                 bg="white"
                 color={EventDesignSystem.primaryColor}
               />
               <Text fontSize="sm" fontWeight="medium">
-                {user?.firstname}
+                {user?.firstname || user?.email}
               </Text>
             </HStack>
           </MenuButton>
-          <MenuList bg={cardBg} borderColor="gray.200">
+          <MenuList bg={cardBg} borderColor="gray.200" color="gray.800">
             <Box px={3} py={2}>
-              <Text fontWeight="semibold">{user?.firstname} {user?.lastname}</Text>
-              <Text fontSize="sm" color="gray.500" textTransform="capitalize">
-                {user?.role}
+              <Text fontWeight="semibold">{displayName}</Text>
+              <Text fontSize="xs" color="gray.500">
+                {user?.email}
               </Text>
+              {activeOrganization && (
+                <Text fontSize="xs" color="teal.600" mt={1} textTransform="capitalize">
+                  {activeOrganization.organization_name} ({activeRole})
+                </Text>
+              )}
             </Box>
             <MenuDivider />
             <MenuItem
               as={Link}
               to="/profile"
               icon={<FiSettings />}
-              _hover={{ bg: "gray.300" }}
-              color={"gray"}
+              _hover={{ bg: "gray.100" }}
             >
               Profile
             </MenuItem>
             <MenuItem
               as={Link}
-              to="/"
-              icon={<FiSettings />}
-              _hover={{ bg: "gray.300" }}
-              color={"gray"}
+              to="/organizations/new"
+              icon={<FiPlus />}
+              _hover={{ bg: "gray.100" }}
             >
-              Settings
+              New Organization
             </MenuItem>
-
             <MenuItem
               onClick={logout}
               icon={<FiLogOut />}
@@ -211,7 +284,7 @@ function Header() {
           <DrawerBody>
             <VStack spacing={4} align="stretch" mt={4}>
               <NavLinks onClick={onDrawerClose} />
-              
+
               <Box pt={4} borderTopWidth="1px" borderColor="whiteAlpha.300" mt={4}>
                 <Menu>
                   <MenuButton
@@ -223,7 +296,7 @@ function Header() {
                     leftIcon={
                       <Avatar
                         size="sm"
-                        name={user?.firstname}
+                        name={displayName}
                         bg="white"
                         color={EventDesignSystem.primaryColor}
                       />
@@ -231,37 +304,50 @@ function Header() {
                     rightIcon={<ChevronDownIcon />}
                   >
                     <Text fontSize="sm" fontWeight="medium">
-                      {user?.firstname}
+                      {user?.firstname || user?.email}
                     </Text>
                   </MenuButton>
-                  <MenuList bg={cardBg} borderColor="gray.200">
+                  <MenuList bg={cardBg} borderColor="gray.200" color="gray.800">
                     <Box px={3} py={2}>
-                      <Text fontWeight="semibold">{user?.firstname} {user?.lastname}</Text>
-                      <Text fontSize="sm" color="gray.500" textTransform="capitalize">
-                        {user?.role}
+                      <Text fontWeight="semibold">{displayName}</Text>
+                      <Text fontSize="xs" color="gray.500">
+                        {user?.email}
                       </Text>
+                      {activeOrganization && (
+                        <Text
+                          fontSize="xs"
+                          color="teal.600"
+                          mt={1}
+                          textTransform="capitalize"
+                        >
+                          {activeOrganization.organization_name} ({activeRole})
+                        </Text>
+                      )}
                     </Box>
                     <MenuDivider />
                     <MenuItem
                       as={Link}
                       to="/profile"
+                      onClick={onDrawerClose}
                       icon={<FiSettings />}
-                      _hover={{ bg: "gray.300" }}
-                      color={"gray"}
+                      _hover={{ bg: "gray.100" }}
                     >
                       Profile
                     </MenuItem>
                     <MenuItem
                       as={Link}
-                      to="/"
-                      icon={<FiSettings />}
-                      _hover={{ bg: "gray.300" }}
-                      color={"gray"}
+                      to="/organizations/new"
+                      onClick={onDrawerClose}
+                      icon={<FiPlus />}
+                      _hover={{ bg: "gray.100" }}
                     >
-                      Settings
+                      New Organization
                     </MenuItem>
                     <MenuItem
-                      onClick={logout}
+                      onClick={() => {
+                        onDrawerClose();
+                        logout();
+                      }}
                       icon={<FiLogOut />}
                       _hover={{ bg: "gray.100" }}
                       color="red.500"

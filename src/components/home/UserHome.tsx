@@ -21,7 +21,7 @@ import {
   StatNumber,
   Text,
   useColorModeValue,
-  VStack
+  VStack,
 } from "@chakra-ui/react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -36,11 +36,14 @@ import {
 } from "react-icons/fi";
 import { Link as RouterLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import getAllEvents from "../events/api/getAllEvents";
 import { EventDesignSystem } from "../events/designSystem";
-import { EventAPIResponse } from "../events/events.type";
+import { Event } from "../events/events.type";
+import { useEventsQuery } from "../events/hooks/useEventQueries";
 import { useRegistrationInfo } from "../events/useRegistrationInfo";
-import { getRegisterEvents, RegisterationListAPIResponse } from "../register-events/api/getRegisterEvents";
+import {
+  getRegisterEvents,
+  RegisterationListAPIResponse,
+} from "../register-events/api/getRegisterEvents";
 import { UserHomeSkeleton } from "./skeletons";
 
 const StatCard = ({
@@ -95,12 +98,18 @@ const StatCard = ({
 
 const FeaturedEventCard = ({
   event,
+  isRegistered,
 }: {
-  event: EventAPIResponse;
+  event: Event;
+  isRegistered: boolean;
 }) => {
   const cardBg = useColorModeValue("white", "gray.800");
   const borderColor = useColorModeValue("gray.200", "gray.700");
-  const { canRegister, isRegistered } = useRegistrationInfo(event);
+  const { canRegister } = useRegistrationInfo(event, isRegistered);
+  const remainingSeats = Math.max(
+    0,
+    event.capacity - event.current_attendee_count
+  );
 
   return (
     <Card
@@ -126,7 +135,7 @@ const FeaturedEventCard = ({
           >
             <Icon as={FiCalendar} boxSize={12} opacity={0.8} />
             <Text mt={2} fontSize="sm" opacity={0.9}>
-              {new Date(event.event_date).toLocaleDateString("en-US", {
+              {new Date(event.deadline).toLocaleDateString("en-US", {
                 weekday: "long",
                 year: "numeric",
                 month: "long",
@@ -141,18 +150,20 @@ const FeaturedEventCard = ({
         <VStack align="stretch" spacing={3}>
           <Box>
             <Heading size="md" color="gray.700" noOfLines={1}>
-              {event.name}
+              {event.title}
             </Heading>
           </Box>
 
           <Stack spacing={1} color="gray.500" fontSize="sm">
             <HStack>
               <Icon as={FiMapPin} />
-              <Text>{event.location}</Text>
+              <Text>{event.location || "TBD"}</Text>
             </HStack>
             <HStack>
               <Icon as={FiUsers} />
-              <Text>{event.capacity.toString()} spots</Text>
+              <Text>
+                {remainingSeats} / {event.capacity} spots left
+              </Text>
             </HStack>
           </Stack>
 
@@ -184,12 +195,14 @@ const FeaturedEventCard = ({
               </HStack>
             ) : (
               <Button
+                as={RouterLink}
+                to={`/events/${event.id}/detail`}
                 size="sm"
                 bg={EventDesignSystem.primaryColor}
                 color="white"
                 _hover={{ bg: EventDesignSystem.primaryDark }}
               >
-                {canRegister ? "Register" : "Check Registration"}
+                {canRegister ? "Register" : "View Status"}
               </Button>
             )}
           </Flex>
@@ -201,30 +214,34 @@ const FeaturedEventCard = ({
 
 const UserHome = () => {
   const { user } = useAuth();
-  const pageBg = useColorModeValue(EventDesignSystem.background.primary, EventDesignSystem.background.dark);
-  const cardBg = useColorModeValue(EventDesignSystem.background.secondary, EventDesignSystem.background.darkSecondary);
+  const pageBg = useColorModeValue(
+    EventDesignSystem.background.primary,
+    EventDesignSystem.background.dark
+  );
+  const cardBg = useColorModeValue(
+    EventDesignSystem.background.secondary,
+    EventDesignSystem.background.darkSecondary
+  );
   const borderColor = useColorModeValue("gray.200", "gray.700");
   const hoverBg = useColorModeValue("gray.50", "gray.700");
 
-  const { data: events = [], isLoading: isLoadingEvents } = useQuery<EventAPIResponse[]>({
-    queryKey: ["events"],
-    queryFn: getAllEvents,
-  });
+  const { data: events = [], isLoading: isLoadingEvents } = useEventsQuery();
 
-  const { data: registrations = [], isLoading: isLoadingRegistrations } = useQuery<RegisterationListAPIResponse[]>({
-    queryKey: ["register-events"],
-    queryFn: getRegisterEvents,
-  });
+  const { data: registrations = [], isLoading: isLoadingRegistrations } =
+    useQuery<RegisterationListAPIResponse[]>({
+      queryKey: ["register-events"],
+      queryFn: getRegisterEvents,
+    });
 
   const safeEvents = Array.isArray(events) ? events : [];
   const safeRegistrations = Array.isArray(registrations) ? registrations : [];
   const registeredEventIds = safeRegistrations.map((r) => r.event_id);
 
   const upcomingEvents = safeEvents
-    .filter((e: EventAPIResponse) => new Date(e.event_date) > new Date())
+    .filter((e: Event) => new Date(e.deadline) > new Date())
     .sort(
-      (a: EventAPIResponse, b: EventAPIResponse) =>
-        new Date(a.event_date).getTime() - new Date(b.event_date).getTime()
+      (a: Event, b: Event) =>
+        new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
     )
     .slice(0, 3);
 
@@ -232,8 +249,8 @@ const UserHome = () => {
 
   const totalRegistered = safeRegistrations.length;
   const upcomingRegisteredEventCount = safeEvents.filter(
-    (e: EventAPIResponse) =>
-      registeredEventIds.includes(e.id) && new Date(e.event_date) > new Date()
+    (e: Event) =>
+      registeredEventIds.includes(e.id) && new Date(e.deadline) > new Date()
   ).length;
 
   if (isLoadingEvents || isLoadingRegistrations) {
@@ -244,7 +261,6 @@ const UserHome = () => {
     <Box bg={pageBg} minH="calc(100vh - 80px)" py={8}>
       <Container maxW="7xl">
         <VStack spacing={8} align="stretch">
-          {/* Welcome Section */}
           <Box
             bg={cardBg}
             borderRadius="2xl"
@@ -262,13 +278,17 @@ const UserHome = () => {
               <HStack spacing={4}>
                 <Avatar
                   size="lg"
-                  name={user?.username}
+                  name={
+                    [user?.firstname, user?.lastname]
+                      .filter(Boolean)
+                      .join(" ") || user?.email
+                  }
                   bg={EventDesignSystem.primaryColor}
                   color="white"
                 />
                 <Box>
                   <Heading size="lg" color="gray.700">
-                    Welcome, {user?.firstname}!
+                    Welcome, {user?.firstname || user?.email}!
                   </Heading>
                   <Text color="gray.500">
                     Discover and register for amazing events.
@@ -302,7 +322,6 @@ const UserHome = () => {
             </Flex>
           </Box>
 
-          {/* Stats Grid */}
           <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
             <StatCard
               label="Total Registrations"
@@ -327,7 +346,6 @@ const UserHome = () => {
             />
           </SimpleGrid>
 
-          {/* Quick Actions */}
           <Box
             bg={cardBg}
             borderRadius="xl"
@@ -386,34 +404,10 @@ const UserHome = () => {
                   </Text>
                 </VStack>
               </Button>
-              {/* <Button
-                as={RouterLink}
-                to="/contact"
-                h="auto"
-                py={4}
-                variant="outline"
-                borderColor={borderColor}
-                _hover={{
-                  borderColor: EventDesignSystem.primaryColor,
-                  bg: `${EventDesignSystem.primaryColor}10`,
-                }}
-              >
-                <VStack spacing={2}>
-                  <Icon
-                    as={FiUsers}
-                    boxSize={5}
-                    color={EventDesignSystem.primaryColor}
-                  />
-                  <Text fontSize="sm" color="gray.600">
-                    Contact Support
-                  </Text>
-                </VStack>
-              </Button> */}
             </SimpleGrid>
           </Box>
 
-          {/* Featured Events */}
-          <Box w={"100%"}>
+          <Box w="100%">
             <Flex justify="space-between" align="center" mb={4}>
               <Heading size="md" color="gray.700">
                 Featured Events
@@ -434,12 +428,12 @@ const UserHome = () => {
                 <FeaturedEventCard
                   key={event.id}
                   event={event}
+                  isRegistered={registeredEventIds.includes(event.id)}
                 />
               ))}
             </SimpleGrid>
           </Box>
 
-          {/* Upcoming Events List */}
           <Box
             bg={cardBg}
             borderRadius="xl"
@@ -488,7 +482,7 @@ const UserHome = () => {
                       <VStack align="start" spacing={1} flex={1}>
                         <HStack spacing={2}>
                           <Text fontWeight="semibold" color="gray.700">
-                            {event.name}
+                            {event.title}
                           </Text>
                           {registeredEventIds.includes(event.id) && (
                             <Badge bg="green.100" color="green.700">
@@ -505,18 +499,22 @@ const UserHome = () => {
                           <HStack spacing={1}>
                             <Icon as={FiCalendar} />
                             <Text>
-                              {new Date(
-                                event.event_date
-                              ).toLocaleDateString()}
+                              {new Date(event.deadline).toLocaleDateString()}
                             </Text>
                           </HStack>
                           <HStack spacing={1}>
                             <Icon as={FiMapPin} />
-                            <Text>{event.location}</Text>
+                            <Text>{event.location || "TBD"}</Text>
                           </HStack>
                           <HStack spacing={1}>
                             <Icon as={FiUsers} />
-                            <Text>{event.capacity.toString()} spots</Text>
+                            <Text>
+                              {Math.max(
+                                0,
+                                event.capacity - event.current_attendee_count
+                              )}{" "}
+                              spots left
+                            </Text>
                           </HStack>
                         </HStack>
                       </VStack>
@@ -530,7 +528,7 @@ const UserHome = () => {
                           textAlign="center"
                         >
                           <Text fontSize="xs" fontWeight="medium">
-                            {new Date(event.event_date).toLocaleDateString(
+                            {new Date(event.deadline).toLocaleDateString(
                               "en-US",
                               { weekday: "short" }
                             )}
@@ -540,14 +538,15 @@ const UserHome = () => {
                             fontWeight="bold"
                             lineHeight={1}
                           >
-                            {new Date(event.event_date).getDate()}
+                            {new Date(event.deadline).getDate()}
                           </Text>
                           <Text fontSize="xs" fontWeight="medium">
-                            {new Date(
-                              event.event_date
-                            ).toLocaleDateString("en-US", {
-                              month: "short",
-                            })}
+                            {new Date(event.deadline).toLocaleDateString(
+                              "en-US",
+                              {
+                                month: "short",
+                              }
+                            )}
                           </Text>
                         </Box>
                         <IconButton

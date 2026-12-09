@@ -1,8 +1,3 @@
-export interface UserAPIResponse {
-    id: string;
-    firstname: string;
-    lastname: string;
-    username: string;
-    password: string;
-    role: string | null;
-}
+import { User } from "../../types/auth";
+
+export type UserAPIResponse = User;

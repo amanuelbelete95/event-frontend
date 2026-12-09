@@ -1,20 +1,11 @@
-import { BASE_URL } from "../constants";
-import { EventAPIResponse } from "../events.type";
+import { getStoredActiveOrganizationId } from "../../../lib/apiClient";
+import { Event } from "../events.type";
+import { getEvents } from "./eventApi";
 
-
-const getAllEvents = async (): Promise<EventAPIResponse[]> => {
-  try {
-    const token = localStorage.getItem("token");
-    const response = await fetch(`${BASE_URL}/api/events`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    const data = await response.json();
-    return Array.isArray(data) ? data : [];
-  } catch (error) {
-    return [];
-  }
+const getAllEvents = async (organizationId?: string): Promise<Event[]> => {
+  const orgId = organizationId ?? getStoredActiveOrganizationId();
+  if (!orgId) return [];
+  return getEvents(orgId);
 };
 
 export default getAllEvents;

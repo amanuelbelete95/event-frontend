@@ -1,21 +1,70 @@
-import * as yup from "yup"
+import * as yup from "yup";
 
+export interface EventSchemaOptions {
+  isEdit?: boolean;
+  minCapacity?: number;
+  originalDeadlineLocal?: string;
+}
 
-export const eventSchema = yup
-  .object({
-    name: yup.string().required("Event name is required").min(3, "Event name must be at least 3 characters"),
-    location: yup.string().required("Location is required"),
-    event_status: yup.string().required("Event status is required").oneOf(["draft", "published", "completed", "cancelled"], "Invalid event status"),
-    event_date: yup.string().required("Event date is required").test("is-future-date", "Event date must be in the future", (value) => {
-      if (!value) return false;
-      const eventDate = new Date(value);
-      const now = new Date();
-      // the event date must be greater than or equal to the current date (allowing for same-day events)
-      return eventDate.getTime() >= now.setHours(0, 0, 0, 0); // compare only the date part, ignoring time
-    }),
-    capacity: yup.number().required("Capacity is required").positive("Capacity must be a positive number").integer("Capacity must be an integer"),
-    description: yup.string().optional(),
+export function createEventSchema(options: EventSchemaOptions = {}) {
+  const minCapacity = Math.max(1, options.minCapacity ?? 1);
 
+  return yup.object({
+    title: yup
+      .string()
+      .trim()
+      .required("Event title is required")
+      .min(3, "Event title must be at least 3 characters"),
+    location: yup.string().trim().required("Location is required"),
+    description: yup.string().trim().optional().default(""),
+    deadline: yup
+      .string()
+      .required("Registration deadline is required")
+      .test(
+        "is-valid-deadline",
+        "Please enter a valid date and time",
+        (value) => {
+          if (!value) return false;
+          return !isNaN(new Date(value).getTime());
+        }
+      )
+      .test(
+        "is-future-deadline",
+        "Registration deadline must be in the future",
+        (value) => {
+          if (!value) return false;
+          if (
+            options.isEdit &&
+            options.originalDeadlineLocal &&
+            value === options.originalDeadlineLocal
+          ) {
+            return true;
+          }
+          const parsed = new Date(value);
+          return !isNaN(parsed.getTime()) && parsed.getTime() > Date.now();
+        }
+      ),
+    capacity: yup
+      .number()
+      .transform((value, originalValue) =>
+        originalValue === "" || originalValue === null || Number.isNaN(value)
+          ? undefined
+          : value
+      )
+      .typeError("Capacity must be a valid number")
+      .required("Capacity is required")
+      .integer("Capacity must be a whole number")
+      .positive("Capacity must be a positive integer")
+      .min(
+        minCapacity,
+        minCapacity > 1
+          ? `Capacity cannot be less than current attendees (${minCapacity})`
+          : "Capacity must be at least 1"
+      ),
   });
+}
 
-export type CreateUpdateEvent = yup.InferType<typeof eventSchema>
+export const eventSchema = createEventSchema();
+
+export type EventFormValues = yup.InferType<typeof eventSchema>;
+export type CreateUpdateEvent = EventFormValues;

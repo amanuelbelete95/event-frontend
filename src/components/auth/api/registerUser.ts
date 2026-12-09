@@ -1,24 +1,24 @@
-import { BASE_URL } from "../../events/constants";
-import { CreateUpdateUser } from "../../users/schema";
-import { UserAPIResponse } from "../../users/users.type";
+import { apiRequest } from "../../../lib/apiClient";
+import { AuthResponse, RegisterInput } from "../../../types/auth";
 
-export const registerUser = async ( userData: CreateUpdateUser ): Promise<UserAPIResponse> => {
-    try {
-        const response = await fetch(`${BASE_URL}/api/register`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(userData)
+export const registerUser = async (userData: RegisterInput): Promise<AuthResponse> => {
+  const payload: RegisterInput = {
+    email: userData.email.trim().toLowerCase(),
+    password: userData.password,
+    ...(userData.firstname?.trim() ? { firstname: userData.firstname.trim() } : {}),
+    ...(userData.lastname?.trim() ? { lastname: userData.lastname.trim() } : {}),
+  };
 
-        });
-         if (!response.ok) {
-            const errorData = await response.json();
-            throw new Error(errorData.message || 'Failed to create user');
-        }
-        const newUser: UserAPIResponse = await response.json();
-        return newUser;
-    } catch (error) {
-        return Promise.reject(error)
-    }
+  const response = await apiRequest<AuthResponse>("/api/auth/register", {
+    method: "POST",
+    body: payload,
+    skipAuth: true,
+    skipUnauthorizedHandler: true,
+  });
+
+  return {
+    ...response,
+    organizations: response.organizations ?? [],
+    activeOrganizationId: response.activeOrganizationId ?? null,
+  };
 };

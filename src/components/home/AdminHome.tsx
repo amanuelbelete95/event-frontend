@@ -24,23 +24,21 @@ import {
   Thead,
   Tr,
   useColorModeValue,
-  VStack
+  VStack,
 } from "@chakra-ui/react";
-import { useQuery } from "@tanstack/react-query";
 import {
   FiActivity,
   FiCalendar,
   FiCheckCircle,
-  FiGlobe,
   FiMapPin,
   FiPlus,
-  FiUsers
+  FiUsers,
 } from "react-icons/fi";
-import { Link as RouterLink } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
-import getAllEvents from "../events/api/getAllEvents";
 import { EventDesignSystem } from "../events/designSystem";
-import { EventAPIResponse } from "../events/events.type";
+import { Event } from "../events/events.type";
+import { useEventsQuery } from "../events/hooks/useEventQueries";
 import { AdminHomeSkeleton } from "./skeletons";
 
 const StatCard = ({
@@ -95,59 +93,51 @@ const StatCard = ({
 
 const AdminHome = () => {
   const { user } = useAuth();
-  const pageBg = useColorModeValue(EventDesignSystem.background.primary, EventDesignSystem.background.dark);
-  const cardBg = useColorModeValue(EventDesignSystem.background.secondary, EventDesignSystem.background.darkSecondary);
+  const navigate = useNavigate();
+  const pageBg = useColorModeValue(
+    EventDesignSystem.background.primary,
+    EventDesignSystem.background.dark
+  );
+  const cardBg = useColorModeValue(
+    EventDesignSystem.background.secondary,
+    EventDesignSystem.background.darkSecondary
+  );
   const borderColor = useColorModeValue("gray.200", "gray.700");
   const tableHoverBg = useColorModeValue("gray.50", "gray.700");
   const theadBg = useColorModeValue("gray.50", "gray.700");
 
-  const { data: events = [], isLoading } = useQuery<EventAPIResponse[]>({
-    queryKey: ["events"],
-    queryFn: getAllEvents,
-  });
+  const { data: events = [], isLoading } = useEventsQuery();
 
+  const now = Date.now();
   const totalEvents = events.length;
-  const activeEvents = events.filter(
-    (e: EventAPIResponse) => e.event_status ===  "draft"
+  const openEvents = events.filter(
+    (e: Event) =>
+      new Date(e.deadline).getTime() > now &&
+      e.current_attendee_count < e.capacity
   ).length;
+  const totalCapacity = events.reduce(
+    (sum: number, e: Event) => sum + e.capacity,
+    0
+  );
+  const totalAttendees = events.reduce(
+    (sum: number, e: Event) => sum + e.current_attendee_count,
+    0
+  );
 
-  const postedEvents = events.filter(
-    (e: EventAPIResponse) => e.event_status === "published"
-  ).length;
-  const completedEvents = events.filter(
-    (e: EventAPIResponse) => e.event_status === "completed"
-  ).length;
-  
   const recentEvents = [...events]
     .sort(
-      (a: EventAPIResponse, b: EventAPIResponse) =>
-        new Date(b.event_date).getTime() - new Date(a.event_date).getTime()
+      (a: Event, b: Event) =>
+        new Date(b.deadline).getTime() - new Date(a.deadline).getTime()
     )
     .slice(0, 5);
 
   const upcomingEvents = events
-    .filter((e: EventAPIResponse) => new Date(e.event_date) > new Date())
+    .filter((e: Event) => new Date(e.deadline).getTime() > now)
     .sort(
-      (a: EventAPIResponse, b: EventAPIResponse) =>
-        new Date(a.event_date).getTime() - new Date(b.event_date).getTime()
+      (a: Event, b: Event) =>
+        new Date(a.deadline).getTime() - new Date(b.deadline).getTime()
     )
     .slice(0, 4);
-
-  const getStatusBadge = (status: string) => {
-    const colors: Record<string, { bg: string; color: string }> = {
-      completed: { bg: "green.100", color: "green.700" },
-      in_progress: { bg: "blue.100", color: "blue.700" },
-      todo: { bg: "yellow.100", color: "yellow.700" },
-      postponed: { bg: "orange.100", color: "orange.700" },
-      cancelled: { bg: "red.100", color: "red.700" },
-    };
-    const style = colors[status] || { bg: "gray.100", color: "gray.700" };
-    return (
-      <Badge bg={style.bg} color={style.color} px={2} py={1} borderRadius="md">
-        {status.replace("_", " ")}
-      </Badge>
-    );
-  };
 
   if (isLoading) {
     return <AdminHomeSkeleton />;
@@ -155,9 +145,8 @@ const AdminHome = () => {
 
   return (
     <Box bg={pageBg} minH="calc(100vh - 80px)" py={8} px={4}>
-      <Container maxW="7xl" w={"100%"}>
+      <Container maxW="7xl" w="100%">
         <VStack spacing={8} align="stretch">
-          {/* Welcome Section */}
           <Box
             bg={cardBg}
             borderRadius="2xl"
@@ -175,16 +164,20 @@ const AdminHome = () => {
               <HStack spacing={4}>
                 <Avatar
                   size="lg"
-                  name={user?.username}
+                  name={
+                    [user?.firstname, user?.lastname]
+                      .filter(Boolean)
+                      .join(" ") || user?.email
+                  }
                   bg={EventDesignSystem.primaryColor}
                   color="white"
                 />
                 <Box>
                   <Heading size="lg" color="gray.700">
-                    Welcome back, {user?.firstname}!
+                    Welcome back, {user?.firstname || user?.email}!
                   </Heading>
                   <Text color="gray.500">
-                    Here's what's happening with your events today.
+                    Here's what's happening with your organization's events today.
                   </Text>
                 </Box>
               </HStack>
@@ -215,43 +208,38 @@ const AdminHome = () => {
             </Flex>
           </Box>
 
-          {/* Stats Grid */}
           <SimpleGrid columns={{ base: 1, md: 2, lg: 4 }} spacing={6}>
             <StatCard
               label="Total Events"
               value={totalEvents}
               icon={FiCalendar}
-              helpText="All Events"
+              helpText="All organization events"
               colorScheme="blue"
             />
-           
             <StatCard
-              label="Active Events"
-              value={activeEvents}
+              label="Open Events"
+              value={openEvents}
               icon={FiActivity}
-              helpText="Drafted Events"
-              colorScheme="green"
-            />
-             <StatCard
-              label="Posted Events"
-              value={postedEvents}
-              icon={FiGlobe}
-              helpText="Published Events"
+              helpText="Accepting registrations"
               colorScheme="green"
             />
             <StatCard
-              label="Completed"
-              value={completedEvents}
+              label="Registered Attendees"
+              value={totalAttendees}
+              icon={FiUsers}
+              helpText={`Across ${totalCapacity} total seats`}
+              colorScheme="teal"
+            />
+            <StatCard
+              label="Upcoming Deadlines"
+              value={upcomingEvents.length}
               icon={FiCheckCircle}
-              helpText="Finished Events"
+              helpText="Next scheduled cutoffs"
               colorScheme="purple"
             />
-            
           </SimpleGrid>
 
-          {/* Main Content Grid */}
           <SimpleGrid columns={{ base: 1, lg: 2 }} spacing={6}>
-            {/* Recent Events Table */}
             <Box
               bg={cardBg}
               borderRadius="xl"
@@ -281,41 +269,71 @@ const AdminHome = () => {
                   <Thead bg={theadBg}>
                     <Tr>
                       <Th>Event</Th>
-                      <Th>Date</Th>
-                      <Th>Status</Th>
+                      <Th>Deadline</Th>
+                      <Th>Seats</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {recentEvents.length > 0 ? (
-                      recentEvents.map((event: EventAPIResponse, index: number) => (
-                        <Tr
-                          key={event.id}
-                          _hover={{ bg: tableHoverBg }}
-                          cursor="pointer"
-                        >
-                          <Td>
-                            <VStack align="start" spacing={0}>
-                              <Text fontWeight="semibold" color="gray.700">
-                                {event.name}
-                              </Text>
-                              <HStack spacing={1} color="gray.500" fontSize="sm">
-                                <Icon as={FiMapPin} />
-                                <Text>{event.location}</Text>
+                      recentEvents.map((event: Event) => {
+                        const isFull =
+                          event.current_attendee_count >= event.capacity;
+                        return (
+                          <Tr
+                            key={event.id}
+                            _hover={{ bg: tableHoverBg }}
+                            cursor="pointer"
+                            onClick={() =>
+                              navigate(`/events/${event.id}/detail`)
+                            }
+                          >
+                            <Td>
+                              <VStack align="start" spacing={0}>
+                                <Text fontWeight="semibold" color="gray.700">
+                                  {event.title}
+                                </Text>
+                                <HStack
+                                  spacing={1}
+                                  color="gray.500"
+                                  fontSize="sm"
+                                >
+                                  <Icon as={FiMapPin} />
+                                  <Text>{event.location || "TBD"}</Text>
+                                </HStack>
+                              </VStack>
+                            </Td>
+                            <Td>
+                              <HStack spacing={1} color="gray.600">
+                                <Icon as={FiCalendar} />
+                                <Text>
+                                  {new Date(
+                                    event.deadline
+                                  ).toLocaleDateString()}
+                                </Text>
                               </HStack>
-                            </VStack>
-                          </Td>
-                          <Td>
-                            <HStack spacing={1} color="gray.600">
-                              <Icon as={FiCalendar} />
-                              <Text>{new Date(event.event_date).toLocaleDateString()}</Text>
-                            </HStack>
-                          </Td>
-                          <Td>{getStatusBadge(event.event_status)}</Td>
-                        </Tr>
-                      ))
+                            </Td>
+                            <Td>
+                              <Badge
+                                colorScheme={isFull ? "orange" : "green"}
+                                px={2}
+                                py={1}
+                                borderRadius="md"
+                              >
+                                {event.current_attendee_count} /{" "}
+                                {event.capacity}
+                              </Badge>
+                            </Td>
+                          </Tr>
+                        );
+                      })
                     ) : (
                       <Tr>
-                        <Td colSpan={3} textAlign="center" py={8} color="gray.500">
+                        <Td
+                          colSpan={3}
+                          textAlign="center"
+                          py={8}
+                          color="gray.500"
+                        >
                           No events found
                         </Td>
                       </Tr>
@@ -325,7 +343,6 @@ const AdminHome = () => {
               </Box>
             </Box>
 
-            {/* Upcoming Events */}
             <Box
               bg={cardBg}
               borderRadius="xl"
@@ -341,7 +358,7 @@ const AdminHome = () => {
               </Box>
               <VStack spacing={0} align="stretch" p={4} pt={0}>
                 {upcomingEvents.length > 0 ? (
-                  upcomingEvents.map((event: EventAPIResponse, index: number) => (
+                  upcomingEvents.map((event: Event, index: number) => (
                     <Box
                       key={event.id}
                       as={RouterLink}
@@ -355,16 +372,18 @@ const AdminHome = () => {
                       <Flex justify="space-between" align="center">
                         <VStack align="start" spacing={1}>
                           <Text fontWeight="semibold" color="gray.700">
-                            {event.name}
+                            {event.title}
                           </Text>
                           <HStack spacing={3} color="gray.500" fontSize="sm">
                             <HStack spacing={1}>
                               <Icon as={FiCalendar} />
-                              <Text>{new Date(event.event_date).toLocaleDateString()}</Text>
+                              <Text>
+                                {new Date(event.deadline).toLocaleDateString()}
+                              </Text>
                             </HStack>
                             <HStack spacing={1}>
                               <Icon as={FiMapPin} />
-                              <Text>{event.location}</Text>
+                              <Text>{event.location || "TBD"}</Text>
                             </HStack>
                           </HStack>
                         </VStack>
@@ -377,12 +396,15 @@ const AdminHome = () => {
                           textAlign="center"
                         >
                           <Text fontSize="xs" fontWeight="medium">
-                            {new Date(event.event_date).toLocaleDateString("en-US", {
-                              weekday: "short",
-                            })}
+                            {new Date(event.deadline).toLocaleDateString(
+                              "en-US",
+                              {
+                                weekday: "short",
+                              }
+                            )}
                           </Text>
                           <Text fontSize="lg" fontWeight="bold" lineHeight={1}>
-                            {new Date(event.event_date).getDate()}
+                            {new Date(event.deadline).getDate()}
                           </Text>
                         </Box>
                       </Flex>
@@ -398,7 +420,6 @@ const AdminHome = () => {
             </Box>
           </SimpleGrid>
 
-          {/* Quick Actions */}
           <Box
             bg={cardBg}
             borderRadius="xl"
@@ -418,11 +439,20 @@ const AdminHome = () => {
                 py={4}
                 variant="outline"
                 borderColor={borderColor}
-                _hover={{ borderColor: EventDesignSystem.primaryColor, bg: `${EventDesignSystem.primaryColor}10` }}
+                _hover={{
+                  borderColor: EventDesignSystem.primaryColor,
+                  bg: `${EventDesignSystem.primaryColor}10`,
+                }}
               >
                 <VStack spacing={2}>
-                  <Icon as={FiPlus} boxSize={5} color={EventDesignSystem.primaryColor} />
-                  <Text fontSize="sm" color="gray.600">Create Event</Text>
+                  <Icon
+                    as={FiPlus}
+                    boxSize={5}
+                    color={EventDesignSystem.primaryColor}
+                  />
+                  <Text fontSize="sm" color="gray.600">
+                    Create Event
+                  </Text>
                 </VStack>
               </Button>
               <Button
@@ -432,11 +462,20 @@ const AdminHome = () => {
                 py={4}
                 variant="outline"
                 borderColor={borderColor}
-                _hover={{ borderColor: EventDesignSystem.primaryColor, bg: `${EventDesignSystem.primaryColor}10` }}
+                _hover={{
+                  borderColor: EventDesignSystem.primaryColor,
+                  bg: `${EventDesignSystem.primaryColor}10`,
+                }}
               >
                 <VStack spacing={2}>
-                  <Icon as={FiUsers} boxSize={5} color={EventDesignSystem.primaryColor} />
-                  <Text fontSize="sm" color="gray.600">Manage Users</Text>
+                  <Icon
+                    as={FiUsers}
+                    boxSize={5}
+                    color={EventDesignSystem.primaryColor}
+                  />
+                  <Text fontSize="sm" color="gray.600">
+                    Manage Users
+                  </Text>
                 </VStack>
               </Button>
               <Button
@@ -446,11 +485,20 @@ const AdminHome = () => {
                 py={4}
                 variant="outline"
                 borderColor={borderColor}
-                _hover={{ borderColor: EventDesignSystem.primaryColor, bg: `${EventDesignSystem.primaryColor}10` }}
+                _hover={{
+                  borderColor: EventDesignSystem.primaryColor,
+                  bg: `${EventDesignSystem.primaryColor}10`,
+                }}
               >
                 <VStack spacing={2}>
-                  <Icon as={FiCalendar} boxSize={5} color={EventDesignSystem.primaryColor} />
-                  <Text fontSize="sm" color="gray.600">All Events</Text>
+                  <Icon
+                    as={FiCalendar}
+                    boxSize={5}
+                    color={EventDesignSystem.primaryColor}
+                  />
+                  <Text fontSize="sm" color="gray.600">
+                    All Events
+                  </Text>
                 </VStack>
               </Button>
               <Button
@@ -460,11 +508,20 @@ const AdminHome = () => {
                 py={4}
                 variant="outline"
                 borderColor={borderColor}
-                _hover={{ borderColor: EventDesignSystem.primaryColor, bg: `${EventDesignSystem.primaryColor}10` }}
+                _hover={{
+                  borderColor: EventDesignSystem.primaryColor,
+                  bg: `${EventDesignSystem.primaryColor}10`,
+                }}
               >
                 <VStack spacing={2}>
-                  <Icon as={FiActivity} boxSize={5} color={EventDesignSystem.primaryColor} />
-                  <Text fontSize="sm" color="gray.600">Support</Text>
+                  <Icon
+                    as={FiActivity}
+                    boxSize={5}
+                    color={EventDesignSystem.primaryColor}
+                  />
+                  <Text fontSize="sm" color="gray.600">
+                    Support
+                  </Text>
                 </VStack>
               </Button>
             </SimpleGrid>

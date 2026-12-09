@@ -1,21 +1,10 @@
-import { BASE_URL } from "../constants";
+import { getStoredActiveOrganizationId } from "../../../lib/apiClient";
+import { deleteEvent, DeleteEventResponse } from "./eventApi";
 
-
-interface DeleteEventAPiResponse {
-  message: string
-}
-
-export const onDelete = async (eventId: string): Promise<DeleteEventAPiResponse> => {
-  try {
-    const response = await fetch(`${BASE_URL}/api/events/${eventId}/delete`, {
-      method: "DELETE",
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-    return await response.json()
-  } catch (error) {
-    return Promise.reject(error)
-  }
-
-}
+export const onDelete = async (
+  eventId: string,
+  organizationId?: string
+): Promise<DeleteEventResponse> => {
+  const orgId = organizationId ?? getStoredActiveOrganizationId() ?? "";
+  return deleteEvent(orgId, eventId);
+};
